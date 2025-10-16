@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Terre–Lune–Soleil & marées (simulation pédagogique)</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#111826; --ink:#eaf2fb; --muted:#9ab0c9;
+    --accent:#53b3ff; --accent2:#71dca0; --sun:#ffd166; --warn:#ffbf69;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+  header{padding:14px 18px;border-bottom:1px solid #1c2634;background:linear-gradient(180deg,#0e1521,#0b111b)}
+  h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.2px}
+  main{display:grid;grid-template-columns:360px 1fr;gap:16px;padding:16px}
+  @media (max-width:980px){ main{grid-template-columns:1fr} }
+  .card{background:var(--panel);border:1px solid #1e2a3a;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+  .controls{padding:14px}
+  .row{margin:12px 0}
+  .row label{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .row input[type=range]{width:100%}
+  .row .val{font-variant-numeric:tabular-nums;color:var(--ink);margin-left:10px}
+  .btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  button{border:none;background:var(--accent);color:#07131f;font-weight:700;padding:8px 12px;border-radius:12px;cursor:pointer;box-shadow:0 4px 16px rgba(83,179,255,.35)}
+  button.secondary{background:#233247;color:var(--ink)}
+  .legend{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .dot.ocean{background:#3da2ff}
+  .dot.bulge{background:var(--accent2)}
+  .dot.moon{background:#8ecdf7}
+  .dot.sun{background:var(--sun)}
+  .stage{position:relative;min-height:460px}
+  canvas{width:100%;height:100%;display:block;border-radius:16px}
+  .overlay{position:absolute;inset:10px auto auto 10px;background:rgba(10,14,20,.6);padding:8px 10px;border-radius:12px;border:1px solid #223049;font-size:12px;color:var(--muted)}
+  select, input[type=checkbox]{accent-color:var(--accent)}
+  .preset, .mode{width:100%;padding:8px;border-radius:10px;border:1px solid #2a3b55;background:#0e1623;color:var(--ink)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .subgrid{display:grid;grid-template-rows:auto 220px;gap:12px}
+  .caption{font-size:12px;color:var(--muted);margin:6px 0 0}
+  .warn{color:var(--warn)}
+</style>
+</head>
+<body>
+<header><h1>Terre–Lune–Soleil & marées (∝ M/d³ • double bourrelet)</h1></header>
+<main>
+  <!-- Panneau de commandes -->
+  <section class="card controls">
+    <div class="row">
+      <label>Préréglages <span></span></label>
+      <select id="preset" class="preset" title="Choisir une configuration">
+        <option value="custom">— Personnalisé —</option>
+        <option value="spring">Vives-eaux (alignement)</option>
+        <option value="neap">Mortes-eaux (quadrature)</option>
+        <option value="perigee">Périgée (Lune proche)</option>
+        <option value="apogee">Apogée (Lune lointaine)</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label>Distance Terre–Lune (×10³ km) <span class="val" id="distVal"></span></label>
+      <input id="dist" type="range" min="200" max="450" step="1" value="384" />
+      <div class="caption">Réel ≈ 384.4 (356–406). <span class="warn">Amplitude lunaire ∝ 1/d³</span></div>
+    </div>
+
+    <div class="grid2">
+      <div class="row">
+        <label>Masse Lune (× masse lunaire) <span class="val" id="massVal"></span></label>
+        <input id="mass" type="range" min="0.10" max="2.00" step="0.01" value="1.00" />
+      </div>
+      <div class="row">
+        <label>Force solaire (× 0,46 ref) <span class="val" id="sunVal"></span></label>
+        <input id="sun" type="range" min="0.00" max="1.50" step="0.01" value="0.46" />
+        <div class="caption">0,46 ≈ contribution solaire réelle vs Lune (ordre de grandeur).</div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="row">
+        <label>Angle Lune (°) <span class="val" id="angLVal"></span></label>
+        <input id="angL" type="range" min="0" max="360" step="1" value="20" />
+      </div>
+      <div class="row">
+        <label>Angle Soleil (°) <span class="val" id="angSVal"></span></label>
+        <input id="angS" type="range" min="0" max="360" step="1" value="20" />
+        <div class="caption">Différence angulaire règle vives-eaux (0°) / mortes-eaux (90°).</div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="row">
+        <label>Sensibilité marée (facteur visuel) <span class="val" id="sensVal"></span></label>
+        <input id="sens" type="range" min="0.2" max="3.0" step="0.05" value="1.0" />
+      </div>
+      <div class="row">
+        <label>Vitesse d’animation (°/s) <span class="val" id="spdVal"></span></label>
+        <input id="speed" type="range" min="0" max="40" step="1" value="8" />
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="row">
+        <label>Mode de vue <span></span></label>
+        <select id="mode" class="mode">
+          <option value="globe">Globe (vue espace)</option>
+          <option value="plage">Plage (coupe littorale)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Guides & orbites <input id="guides" type="checkbox" checked /></label>
+      </div>
+    </div>
+
+    <div class="btns">
+      <button id="play">▶️ Animer</button>
+      <button id="pause" class="secondary">⏸️ Pause</button>
+      <button id="reset" class="secondary">↩︎ Réinitialiser</button>
+    </div>
+
+    <div class="legend">
+      <span class="dot ocean"></span> Océan ·
+      <span class="dot bulge"></span> Bourrelet total ·
+      <span class="dot moon"></span> Lune ·
+      <span class="dot sun"></span> Soleil
+    </div>
+
+    <p class="caption" style="margin-top:10px">
+      Modèle simple : <code>A_L ∝ (M_L/d_L^3)</code>, <code>A_S ∝ 0,46 × (1/d_S^3)</code> (ici d<sub>S</sub>=1 fixe).
+      Profil : <code>R(θ)=R⊕+A_L cos(2(θ-θ_L)) + A_S cos(2(θ-θ_S))</code>.
+    </p>
+  </section>
+
+  <!-- Zone visuelle + Graphes -->
+  <section class="subgrid">
+    <section class="card stage">
+      <canvas id="cv" width="980" height="520"></canvas>
+      <div class="overlay">
+        <div>Distance Lune: <b><span id="hudDist"></span> ×10³ km</b></div>
+        <div>Amp. Lune(px): <b><span id="hudAL"></span></b> · Amp. Soleil(px): <b><span id="hudAS"></span></b></div>
+        <div>Amp. max totale(px): <b><span id="hudAT"></span></b></div>
+      </div>
+    </section>
+
+    <section class="card" style="padding:12px 12px 4px;">
+      <div style="display:grid;grid-template-columns:1fr;gap:8px">
+        <div style="font-size:14px;color:var(--muted)">Amplitude vs distance (Lune seule en trait fin • total avec Soleil en trait épais)</div>
+        <canvas id="graph" width="980" height="180" style="width:100%;height:180px;border-radius:12px"></canvas>
+      </div>
+      <p class="caption">Courbe recalculée en direct pour d = 200→450 (×10³ km). Le point courant est marqué.</p>
+    </section>
+  </section>
+</main>
+
+<script>
+(function(){
+  // Canvases
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const gcv = document.getElementById('graph');
+  const gtx = gcv.getContext('2d');
+
+  // UI
+  const dist = document.getElementById('dist');
+  const mass = document.getElementById('mass');
+  const sens = document.getElementById('sens');
+  const speed = document.getElementById('speed');
+  const angL = document.getElementById('angL');
+  const angS = document.getElementById('angS');
+  const sun = document.getElementById('sun');
+  const guides = document.getElementById('guides');
+  const preset = document.getElementById('preset');
+  const modeSel = document.getElementById('mode');
+
+  const distVal = document.getElementById('distVal');
+  const massVal = document.getElementById('massVal');
+  const sensVal = document.getElementById('sensVal');
+  const spdVal  = document.getElementById('spdVal');
+  const angLVal = document.getElementById('angLVal');
+  const angSVal = document.getElementById('angSVal');
+  const sunVal  = document.getElementById('sunVal');
+
+  const hudDist = document.getElementById('hudDist');
+  const hudAL   = document.getElementById('hudAL');
+  const hudAS   = document.getElementById('hudAS');
+  const hudAT   = document.getElementById('hudAT');
+
+  const playBtn = document.getElementById('play');
+  const pauseBtn= document.getElementById('pause');
+  const resetBtn= document.getElementById('reset');
+
+  // Scene constants
+  const W = cv.width, H = cv.height;
+  const cx = W*0.44, cy = H*0.52;
+
+  const R_earth = 120;         // rayon Terre visuel
+  const oceanBase = 12;        // couronne océan
+  const moonR = 16;            // Lune visuelle
+  const sunR  = 26;            // Soleil visuel
+  const orbitScale = 0.95;     // échelle orbite dans la scène
+
+  let running = false, tPrev = 0;
+
+  // Helpers
+  function updateLabels(){
+    distVal.textContent = (+dist.value).toFixed(0);
+    massVal.textContent = (+mass.value).toFixed(2);
+    sensVal.textContent = (+sens.value).toFixed(2);
+    spdVal.textContent  = (+speed.value).toFixed(0);
+    angLVal.textContent = (+angL.value).toFixed(0);
+    angSVal.textContent = (+angS.value).toFixed(0);
+    sunVal.textContent  = (+sun.value).toFixed(2);
+
+    hudDist.textContent = distVal.textContent;
+  }
+
+  function setPreset(v){
+    if(v==='spring'){ // vives-eaux
+      angS.value = +angL.value; sun.value=0.46; dist.value=360; mass.value=1.00;
+    }else if(v==='neap'){ // mortes-eaux ~ quadrature
+      angS.value = ( (+angL.value)+90 )%360; sun.value=0.46; dist.value=384; mass.value=1.00;
+    }else if(v==='perigee'){
+      dist.value=356; mass.value=1.00; sun.value=0.46; angS.value=(+angL.value);
+    }else if(v==='apogee'){
+      dist.value=406; mass.value=1.00; sun.value=0.46; angS.value=(+angL.value);
+    }
+    updateLabels();
+    draw(0); drawGraph();
+  }
+
+  preset.addEventListener('change', e=>{
+    if(e.target.value==='custom') return;
+    setPreset(e.target.value);
+  });
+
+  // Amplitudes (pixels) — échelle visuelle
+  function A_lune_px(mRel, dK){
+    const sensi = +sens.value;
+    const k = 34; // amplitude de référence en px au cas nominal
+    const Arel = mRel / Math.pow(dK/384.4, 3);
+    return k * Arel * sensi;
+  }
+  function A_soleil_px(sFactor){ // sFactor ≈ 0.46 par défaut (d_S ≈ 1)
+    const sensi = +sens.value;
+    const k = 34;
+    return k * sFactor * sensi;
+  }
+
+  // Dessins
+  function draw(ts){
+    ctx.clearRect(0,0,W,H);
+    // fond
+    const grad = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0,'#07101b'); grad.addColorStop(1,'#0b1623');
+    ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+
+    const dK = +dist.value, mRel = +mass.value, sRel = +sun.value;
+    const thL = (+angL.value)*Math.PI/180, thS = (+angS.value)*Math.PI/180;
+
+    const AL = A_lune_px(mRel, dK);
+    const AS = A_soleil_px(sRel);
+
+    hudAL.textContent = AL.toFixed(1);
+    hudAS.textContent = AS.toFixed(1);
+
+    if(modeSel.value==='globe'){
+      drawGlobe(AL, AS, thL, thS);
+    }else{
+      drawBeach(AL, AS, thL, thS);
+    }
+
+    // update graph point + values
+    const ATmax = (AL+AS).toFixed(1);
+    hudAT.textContent = ATmax;
+
+    if(running){
+      const now = performance.now();
+      if(!tPrev) tPrev = now;
+      const dt = (now - tPrev)/1000; tPrev = now;
+      // Avance les angles pour simuler rotation relative (on fait tourner Lune et Soleil à la même vitesse pour la démo)
+      const dtheta = (+speed.value)*Math.PI/180 * dt;
+      angL.value = ( (+angL.value) + dtheta*180/Math.PI )%360;
+      // Soleil tourne un peu plus lentement pour variété visuelle
+      angS.value = ( (+angS.value) + 0.5*dtheta*180/Math.PI )%360;
+
+      updateLabels();
+      requestAnimationFrame(draw);
+      drawGraph(); // garder le marqueur en phase
+    }
+  }
+
+  function drawGlobe(AL, AS, thL, thS){
+    // Terre
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    const earthGrad = ctx.createRadialGradient(0,-R_earth/2, R_earth/8, 0,0, R_earth);
+    earthGrad.addColorStop(0,'#1f7a94'); earthGrad.addColorStop(1,'#0e3b5b');
+    ctx.fillStyle = earthGrad;
+    ctx.beginPath(); ctx.arc(0,0,R_earth,0,Math.PI*2); ctx.fill();
+
+    // Océan de base
+    ctx.strokeStyle = '#3da2ff'; ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.arc(0,0,R_earth + 6, 0, Math.PI*2); ctx.stroke();
+
+    // Bourrelet total: R = R0 + AL cos2(θ-θL) + AS cos2(θ-θS)
+    const N=360;
+    ctx.beginPath();
+    for(let i=0;i<=N;i++){
+      const th = (i/N)*Math.PI*2;
+      const r = R_earth + 6 + AL*Math.cos(2*(th-thL)) + AS*Math.cos(2*(th-thS));
+      const x = r*Math.cos(th), y = r*Math.sin(th);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = '#71dca0'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+
+    // Orbites (guides)
+    if(guides.checked){
+      const orbitR = Math.min(W,H)*0.40*orbitScale;
+      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(cx, cy, orbitR, orbitR, 0, 0, Math.PI*2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy, orbitR*1.25, orbitR*1.25, 0, 0, Math.PI*2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Lune (sur petite orbite)
+    const orbitR_L = Math.min(W,H)*0.40*orbitScale;
+    const mX = cx + orbitR_L*Math.cos(thL), mY = cy + orbitR_L*Math.sin(thL);
+    const moonRvis = moonR*(0.85+0.15*(+mass.value));
+    const mg = ctx.createRadialGradient(mX - moonRvis/4, mY - moonRvis/4, moonRvis/6, mX, mY, moonRvis);
+    mg.addColorStop(0,'#e3f2ff'); mg.addColorStop(1,'#6a8db0');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mX,mY,moonRvis,0,Math.PI*2); ctx.fill();
+
+    // Soleil (plus loin sur grande "orbite" pour visuel)
+    const orbitR_S = orbitR_L*1.25;
+    const sX = cx + orbitR_S*Math.cos(thS), sY = cy + orbitR_S*Math.sin(thS);
+    const sg = ctx.createRadialGradient(sX - sunR/3, sY - sunR/3, sunR/6, sX, sY, sunR);
+    sg.addColorStop(0,'#fff0b3'); sg.addColorStop(1,'#caa13a');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sX,sY,sunR,0,Math.PI*2); ctx.fill();
+
+    // Guides directions bourrelets principaux
+    if(guides.checked){
+      drawGuideRay(thL, '#8ecdf7', 'Direction Lune');
+      drawGuideRay(thS, 'rgba(255,209,102,.9)', 'Direction Soleil');
+    }
+  }
+
+  function drawGuideRay(theta, color, label){
+    const r = R_earth + 6 + 60;
+    const x1 = cx + (R_earth+6)*Math.cos(theta), y1 = cy + (R_earth+6)*Math.sin(theta);
+    const x2 = cx + r*Math.cos(theta), y2 = cy + r*Math.sin(theta);
+    ctx.save();
+    ctx.strokeStyle = color; ctx.setLineDash([6,6]); ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = color; ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText(label, x2+6, y2-6);
+    ctx.restore();
+  }
+
+  function drawBeach(AL, AS, thL, thS){
+    // Coupe littorale : un quai + mer dont la hauteur varie avec le temps (angle "local" = 0 qui tourne)
+    const pad = 40, Wv = W - 2*pad, Hv = H - 2*pad;
+    const x0 = pad, y0 = pad;
+
+    // fond
+    ctx.save();
+    const grd = ctx.createLinearGradient(0,y0,0,y0+Hv);
+    grd.addColorStop(0,'#081521'); grd.addColorStop(1,'#0e1e2e');
+    ctx.fillStyle = grd; ctx.fillRect(x0,y0,Wv,Hv);
+
+    // plage/quai
+    const shoreY = y0 + Hv*0.65;
+    ctx.fillStyle = '#c1a373';
+    ctx.fillRect(x0, shoreY, Wv, Hv - (shoreY - y0));
+
+    // Niveau d'eau = base + A_total(t)
+    // À la côte, on prend θ_local = 0 : niveau ∝ AL cos2(-θL) + AS cos2(-θS)
+    const hBase = shoreY - 30;
+    const hAmp = AL + AS;
+    const waterLevel = hBase - ( AL*Math.cos(2*(0 - thL)) + AS*Math.cos(2*(0 - thS)) );
+
+    // eau
+    ctx.fillStyle = '#2a77b9';
+    ctx.fillRect(x0, waterLevel, Wv, shoreY - waterLevel);
+
+    // repères
+    ctx.strokeStyle = '#9ab0c955'; ctx.setLineDash([6,6]);
+    ctx.beginPath();
+    ctx.moveTo(x0, hBase - hAmp); ctx.lineTo(x0+Wv, hBase - hAmp); // marée haute max
+    ctx.moveTo(x0, hBase + hAmp); ctx.lineTo(x0+Wv, hBase + hAmp); // marée basse max
+    ctx.stroke(); ctx.setLineDash([]);
+
+    ctx.fillStyle = '#9ab0c9'; ctx.font='12px system-ui';
+    ctx.fillText('Niveau max théorique', x0+8, hBase - hAmp - 6);
+    ctx.fillText('Niveau min théorique', x0+8, hBase + hAmp + 14);
+
+    // flottant indicateur
+    ctx.fillStyle = '#eaf2fb';
+    ctx.fillRect(x0 + Wv*0.15 - 25, waterLevel - 6, 50, 6);
+
+    // panneau info
+    ctx.fillStyle = '#eaf2fb'; ctx.fillText('Niveau instantané (px): ' + ( (hBase - waterLevel).toFixed(1) ), x0+8, y0+16);
+
+    ctx.restore();
+  }
+
+  // Graphe amplitude vs distance
+  function drawGraph(){
+    const Wg = gcv.width, Hg = gcv.height;
+    gtx.clearRect(0,0,Wg,Hg);
+
+    // Axes
+    gtx.fillStyle = '#0e1623'; gtx.fillRect(0,0,Wg,Hg);
+    gtx.strokeStyle = '#1e2a3a'; gtx.lineWidth = 1;
+    gtx.beginPath(); gtx.rect(40,20,Wg-60,Hg-50); gtx.stroke();
+
+    const dMin=200, dMax=450;
+    const samples=200;
+    const sRel = +sun.value;
+    const mRel = +mass.value;
+
+    // Calcul amplitude max (au sublunaire + solaire aligné) pour échelle Y
+    function ALpx(d){ return A_lune_px(mRel, d); }
+    function ASpx(){ return A_soleil_px(sRel); }
+
+    let ymax = 0;
+    for(let i=0;i<=samples;i++){
+      const d = dMin + (dMax-dMin)*i/samples;
+      ymax = Math.max(ymax, ALpx(d) + ASpx());
+    }
+    ymax = Math.max(ymax, 10);
+
+    // Grille horizontale
+    gtx.strokeStyle = 'rgba(255,255,255,.07)';
+    gtx.beginPath();
+    for(let k=0;k<=4;k++){
+      const y = 20 + (Hg-50)*k/4;
+      gtx.moveTo(40,y); gtx.lineTo(Wg-20,y);
+    }
+    gtx.stroke();
+
+    // Courbe Lune seule (fin)
+    gtx.beginPath();
+    for(let i=0;i<=samples;i++){
+      const d = dMin + (dMax-dMin)*i/samples;
+      const AL = ALpx(d);
+      const x = 40 + (Wg-60)*( (d-dMin)/(dMax-dMin) );
+      const y = 20 + (Hg-50)*( 1 - (AL/ymax) );
+      if(i===0) gtx.moveTo(x,y); else gtx.lineTo(x,y);
+    }
+    gtx.strokeStyle = '#8ecdf7'; gtx.lineWidth = 1.5; gtx.stroke();
+
+    // Courbe Total (épais)
+    gtx.beginPath();
+    for(let i=0;i<=samples;i++){
+      const d = dMin + (dMax-dMin)*i/samples;
+      const yval = ALpx(d) + ASpx();
+      const x = 40 + (Wg-60)*( (d-dMin)/(dMax-dMin) );
+      const y = 20 + (Hg-50)*( 1 - (yval/ymax) );
+      if(i===0) gtx.moveTo(x,y); else gtx.lineTo(x,y);
+    }
+    gtx.strokeStyle = '#71dca0'; gtx.lineWidth = 2.5; gtx.stroke();
+
+    // Marqueur du point courant
+    const dNow = +dist.value;
+    const xNow = 40 + (Wg-60)*( (dNow-dMin)/(dMax-dMin) );
+    const yNow = 20 + (Hg-50)*( 1 - ((ALpx(dNow)+ASpx())/ymax) );
+    gtx.fillStyle = '#eaf2fb';
+    gtx.beginPath(); gtx.arc(xNow, yNow, 3.5, 0, Math.PI*2); gtx.fill();
+
+    // Légendes axes
+    gtx.fillStyle = '#9ab0c9'; gtx.font = '12px system-ui';
+    gtx.fillText('200', 40, Hg-8);
+    gtx.fillText('Distance Lune (×10³ km) →', Wg-220, Hg-8);
+    gtx.fillText('450', Wg-36, Hg-8);
+    gtx.save();
+    gtx.translate(12, Hg/2); gtx.rotate(-Math.PI/2);
+    gtx.fillText('Amplitude (px, visuel)', 0, 0);
+    gtx.restore();
+  }
+
+  // Bindings
+  [dist,mass,sens,speed,angL,angS,sun,guides,modeSel].forEach(el=>{
+    el.addEventListener('input', ()=>{ updateLabels(); draw(0); drawGraph(); preset.value='custom'; });
+  });
+
+  playBtn.addEventListener('click', ()=>{ if(!running){ running=true; tPrev=0; requestAnimationFrame(draw); }});
+  pauseBtn.addEventListener('click', ()=>{ running=false; });
+  resetBtn.addEventListener('click', ()=>{
+    preset.value='custom';
+    dist.value=384; mass.value=1.00; sens.value=1.0; speed.value=8; angL.value=20; angS.value=20; sun.value=0.46; guides.checked=true; modeSel.value='globe';
+    updateLabels(); draw(0); drawGraph();
+  });
+
+  // init
+  updateLabels(); draw(0); drawGraph();
+})();
+</script>
+</body>
+</html>
